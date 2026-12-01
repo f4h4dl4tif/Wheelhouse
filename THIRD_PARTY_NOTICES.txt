@@ -1,0 +1,29 @@
+Wheelhouse — third-party notices
+================================
+
+Wheelhouse's own source code, artwork, icons and sounds are original.
+
+Native libraries (Universal audio engine)
+-----------------------------------------
+This application dynamically links libmpv (https://mpv.io) and FFmpeg
+(https://ffmpeg.org), distributed by the media_kit project as separate shared
+libraries. They are licensed under the GNU Lesser General Public License,
+version 2.1 or later (see https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html).
+Corresponding source: https://github.com/media-kit (libmpv-darwin-build,
+libmpv-android-audio-build, libmpv-win32-audio-build) at the versions pinned
+by the media_kit_libs_*_audio packages. You may replace these libraries with
+your own builds.
+
+Dart and plugin packages
+------------------------
+MIT: media_kit, media_kit_libs_audio, just_audio, just_audio_windows,
+audio_service, audio_session, smtc_windows, audio_metadata_reader, sqlite3,
+permission_handler, window_manager.
+Apache-2.0: desktop_drop.
+BSD-3-Clause: file_selector, path_provider, path, crypto, logging, collection,
+the Flutter framework.
+SQLite: public domain.
+
+Fonts (SIL Open Font License 1.1)
+---------------------------------
+Pixelify Sans, Source Sans 3, Inter. Licence texts: assets/fonts/OFL-*.txt.
