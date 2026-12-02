@@ -1,6 +1,6 @@
 """Renders the Wheelhouse app icon with Blender (Cycles).
 
-    /Applications/Blender.app/Contents/MacOS/Blender -b -P tool/icon/make_icon.py -- OUT.png [--ios]
+    /Applications/Blender.app/Contents/MacOS/Blender -b -P tool/icon/make_icon.py -- OUT.png
 
 Produces a 1024x1024 PNG on a transparent background, laid out on the macOS
 icon grid: an 824 px rounded tile centred with a soft drop shadow. On the tile
@@ -13,14 +13,11 @@ import sys
 import bpy
 import bmesh
 
-ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-OUT = next((a for a in ARGS if not a.startswith("--")), "/tmp/wheelhouse_icon.png")
-# --ios: full-bleed opaque square (iOS masks the corners itself).
-IOS = "--ios" in ARGS
+OUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "/tmp/wheelhouse_icon.png"
 
 TILE = 8.24          # tile width (canvas is 10.24 = 1024 px)
 TILE_H = 0.5
-CORNER = 0.01 if IOS else 1.85   # ~22.5% corner radius, like macOS tiles
+CORNER = 1.85        # ~22.5% corner radius, like macOS tiles
 WHEEL_R = 3.05
 WHEEL_H = 0.22
 HOLE_R = 1.28
@@ -271,9 +268,9 @@ bg.inputs["Strength"].default_value = 1.0
 # ---------------------------------------------------------------- camera
 cam_data = bpy.data.cameras.new("Cam")
 cam_data.type = "ORTHO"
-cam_data.ortho_scale = TILE - 0.4 if IOS else 10.24
+cam_data.ortho_scale = 10.24
 cam = bpy.data.objects.new("Cam", cam_data)
-cam.location = (0, 0 if IOS else 0.12, 30)   # shift up a touch so the drop shadow fits below
+cam.location = (0, 0.12, 30)   # shift up a touch so the drop shadow fits below
 scene.collection.objects.link(cam)
 scene.camera = cam
 
@@ -283,9 +280,9 @@ scene.cycles.samples = 256
 scene.cycles.use_denoising = True
 scene.render.resolution_x = 1024
 scene.render.resolution_y = 1024
-scene.render.film_transparent = not IOS
+scene.render.film_transparent = True
 scene.render.image_settings.file_format = "PNG"
-scene.render.image_settings.color_mode = "RGB" if IOS else "RGBA"
+scene.render.image_settings.color_mode = "RGBA"
 try:
     scene.view_settings.view_transform = "Standard"
 except TypeError as e:
