@@ -22,6 +22,10 @@ class FakeEngine implements AudioEngine {
   /// Keys whose load should fail (simulates an unsupported codec).
   final Set<String> failingUris = {};
 
+  /// Reports a skip a moment later, like real players (the report then
+  /// carries the state at that moment, not at the time of the skip).
+  bool lateSkipReports = false;
+
   void _emit() => _status.add(currentStatus);
 
   // ------------------------------------------------------- test drivers
@@ -118,7 +122,11 @@ class FakeEngine implements AudioEngine {
     calls.add('skip:$i');
     index = i;
     pos = Duration.zero;
-    _emit();
+    if (lateSkipReports) {
+      Timer.run(_emit);
+    } else {
+      _emit();
+    }
   }
 
   @override

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wheelhouse/data/models/app_settings.dart';
 import 'package:wheelhouse/data/queries.dart';
@@ -76,6 +78,39 @@ void main() {
     await c.previous();
     expect(c.state.value.track!.title, title(0));
   });
+
+  for (final late in [false, true]) {
+    test('next and previous keep following, ${late ? 'with late' : 'with prompt'} engine reports', () async {
+      engine.lateSkipReports = late;
+      await c.playQuery(const AllSongsQuery());
+      Future<void> settle() async {
+        await pumpEventQueue();
+        await Future<void>.delayed(Duration.zero);
+        await pumpEventQueue();
+      }
+
+      for (var i = 1; i <= 5; i++) {
+        await c.next();
+        await settle();
+        expect(c.state.value.track!.title, title(i), reason: 'next #$i');
+        expect(engine.window[engine.index].title, title(i), reason: 'engine on next #$i');
+      }
+      for (var i = 4; i >= 2; i--) {
+        await c.previous();
+        await settle();
+        expect(c.state.value.track!.title, title(i), reason: 'previous to $i');
+        expect(engine.window[engine.index].title, title(i));
+      }
+      // Quick presses, without waiting for each one.
+      for (var i = 0; i < 3; i++) {
+        unawaited(c.next());
+      }
+      await settle();
+      await settle();
+      expect(c.state.value.track!.title, title(5));
+      expect(engine.window[engine.index].title, title(5));
+    });
+  }
 
   test('missing files are skipped and reported', () async {
     missing.add(ids[0]);

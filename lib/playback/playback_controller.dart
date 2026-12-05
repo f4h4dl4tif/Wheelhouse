@@ -212,7 +212,9 @@ class PlaybackController implements FocusTarget {
 
   Future<void> togglePlayPause() => state.value.playing ? pause() : play();
 
-  Future<void> next() async {
+  Future<void> next() => _serial(_next);
+
+  Future<void> _next() async {
     if (queue.isEmpty) return;
     final upcoming = queue.upcoming(1, repeat == RepeatMode.one ? RepeatMode.off : repeat);
     if (upcoming.isEmpty) {
@@ -224,7 +226,12 @@ class PlaybackController implements FocusTarget {
     }
     await _finishCurrent(skipped: true);
     if (_window.length > 1 && identical(_window[1], upcoming.first)) {
-      await engine.skipToWindowIndex(1); // gapless path; handled in _onEngineStatus
+      // Gapless path. Follow the skip here rather than waiting for the
+      // engine to report it: real engines report late, and a second press
+      // arriving before that report would skip to the same song again.
+      final target = _window[1];
+      await engine.skipToWindowIndex(1);
+      await _advanceTo(target);
     } else {
       queue.advance(repeat == RepeatMode.one ? RepeatMode.off : repeat);
       await _loadCurrent(play: true);
@@ -232,7 +239,9 @@ class PlaybackController implements FocusTarget {
   }
 
   /// Classic behaviour: restart the track if more than 3 s in, else go back.
-  Future<void> previous() async {
+  Future<void> previous() => _serial(_previous);
+
+  Future<void> _previous() async {
     if (queue.isEmpty) return;
     if (engine.currentPosition > const Duration(seconds: 3) ||
         !queue.hasPrevious(repeat == RepeatMode.one ? RepeatMode.off : repeat)) {
@@ -456,14 +465,15 @@ class PlaybackController implements FocusTarget {
     final index = s.windowIndex;
     final indexChanged = previous?.windowIndex != index;
     if (!_loading && indexChanged && index != null && index > 0 && index < _window.length) {
-      unawaited(_advanceWithinWindow(index));
+      final entry = _window[index];
+      unawaited(_serial(() => _advanceTo(entry)));
     }
     // React to the transition into "completed" only: pausing or seeking while
     // completed re-emits the same state and must not re-run end-of-queue.
     final becameCompleted = s.processing == EngineProcessing.completed &&
         previous?.processing != EngineProcessing.completed;
     if (!_loading && becameCompleted && s.windowIndex == _window.length - 1) {
-      unawaited(_onQueueCompleted());
+      unawaited(_serial(_onQueueCompleted));
     }
     final playing = s.playing && s.processing != EngineProcessing.completed;
     final buffering = s.processing == EngineProcessing.loading || s.processing == EngineProcessing.buffering;
@@ -471,6 +481,28 @@ class PlaybackController implements FocusTarget {
       state.value = state.value.copyWith(playing: playing, buffering: buffering);
       if (!playing) unawaited(persist());
     }
+  }
+
+  /// Transport changes (Next, Previous, engine advances, end of queue) run
+  /// one at a time, in order: overlapping ones desynchronised the queue from
+  /// the engine, after which Next and Previous stopped following. A step
+  /// that hangs (an engine that never answers) releases the line after 8 s.
+  Future<void> _transport = Future<void>.value();
+
+  Future<T> _serial<T>(Future<T> Function() op) {
+    final result = _transport.then((_) => op());
+    _transport = result.then<void>((_) {}).timeout(const Duration(seconds: 8)).catchError((Object e) {
+      _log.warning('Transport step failed or timed out', e);
+    });
+    return result;
+  }
+
+  /// Makes [entry] the current item if it is still ahead in the window
+  /// (a no-op once something else already moved there or replaced it).
+  Future<void> _advanceTo(QueueEntry entry) async {
+    final index = _window.indexWhere((e) => identical(e, entry));
+    if (index <= 0) return;
+    await _advanceWithinWindow(index);
   }
 
   /// The engine moved on by itself (gapless transition) or via skip.

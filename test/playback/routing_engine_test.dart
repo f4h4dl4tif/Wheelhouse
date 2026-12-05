@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wheelhouse/data/models/app_settings.dart';
 import 'package:wheelhouse/data/queries.dart';
@@ -99,6 +101,38 @@ void main() {
       await pumpEventQueue();
       expect(c.state.value.track!.title, title(1));
       expect(a.window.first.title, title(1));
+    });
+
+    test('repeated next and previous across route boundaries keep moving', () async {
+      await c.playQuery(const AllSongsQuery());
+      for (var i = 1; i <= 5; i++) {
+        await c.next();
+        await pumpEventQueue();
+        expect(c.state.value.track!.title, title(i), reason: 'next #$i');
+        expect(router.currentStatus.windowIndex, 0, reason: 'next #$i');
+      }
+      for (var i = 4; i >= 0; i--) {
+        await c.previous();
+        await pumpEventQueue();
+        expect(c.state.value.track!.title, title(i), reason: 'previous to $i');
+      }
+      for (var i = 1; i <= 5; i++) {
+        await c.next();
+        await pumpEventQueue();
+        expect(c.state.value.track!.title, title(i), reason: 'second pass next #$i');
+      }
+    });
+
+    test('rapid next presses without waiting keep moving', () async {
+      await c.playQuery(const AllSongsQuery());
+      for (var i = 1; i <= 5; i++) {
+        unawaited(c.next());
+      }
+      await pumpEventQueue();
+      await pumpEventQueue();
+      expect(c.state.value.track!.title, title(5));
+      final active = [a, b].firstWhere((e) => e.playing);
+      expect(active.window.first.title, title(5));
     });
 
     test('the end of the last run completes the queue', () async {
