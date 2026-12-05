@@ -168,6 +168,67 @@ void main() {
     expect(e.currentStatus.playing, isTrue, reason: 'resuming clears the grace period');
   });
 
+  test('a song that starts playing long after a pause is paused again', () async {
+    await e.load([item('a1', 1)]);
+    await e.play();
+    await e.pause(); // still loading: Music ignores this pause
+    t.calls.clear();
+    t.poll('paused', id: 'a1', posS: 0); // loading reports prove nothing
+    // Well past the native side's few seconds of repeating, Music starts.
+    t.poll('playing', id: 'a1', posS: 0);
+    expect(t.calls, ['pause'], reason: 'Wheelhouse pauses it again');
+    expect(e.currentStatus.playing, isFalse);
+    t.poll('playing', id: 'a1', posS: 1); // within a second: not repeated yet
+    expect(t.calls, ['pause']);
+    t.poll('paused', id: 'a1', posS: 1); // Music obeyed: the hold ends
+    t.calls.clear();
+    t.poll('playing', id: 'a1', posS: 2); // the user resumed it in Music
+    expect(t.calls, isEmpty, reason: "the user's own choice in Music is left alone");
+    expect(e.currentStatus.playing, isTrue);
+  });
+
+  test('after a confirmed pause, resuming in Music is left alone', () async {
+    await e.load([item('a1', 1)]);
+    await e.play();
+    t.poll('playing', id: 'a1', posS: 5);
+    await e.pause();
+    t.poll('paused', id: 'a1', posS: 5);
+    t.calls.clear();
+    t.poll('playing', id: 'a1', posS: 6);
+    expect(t.calls, isEmpty);
+    expect(e.currentStatus.playing, isTrue);
+  });
+
+  test('another song started in Music after a pause is not stopped', () async {
+    await e.load([item('a1', 1)]);
+    await e.play();
+    await e.pause();
+    t.calls.clear();
+    t.poll('playing', id: 'zz', posS: 0);
+    expect(t.calls, isEmpty);
+    t.poll('playing', id: 'a1', posS: 0);
+    expect(t.calls, isEmpty, reason: 'the hold ended when the user took over Music');
+  });
+
+  test('a held pause expires', () async {
+    e = MusicAppEngine(transport: t, haltHold: Duration.zero);
+    await e.load([item('a1', 1)]);
+    await e.play();
+    await e.pause();
+    t.calls.clear();
+    t.poll('playing', id: 'a1', posS: 0);
+    expect(t.calls, isEmpty);
+  });
+
+  test('handing over keeps Music quiet if it starts the song late', () async {
+    await e.load([item('a1', 1)]);
+    await e.play();
+    await e.stop();
+    t.calls.clear();
+    t.poll('playing', id: 'a1', posS: 0);
+    expect(t.calls, ['pause']);
+  });
+
   test('handing over silences Music even before this engine started a song', () async {
     // Music may still be playing from before (e.g. Wheelhouse was restarted).
     await e.load([item('a1', 1)], position: const Duration(seconds: 30));

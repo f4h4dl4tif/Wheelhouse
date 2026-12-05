@@ -75,7 +75,11 @@ class MethodChannelMusicAppTransport implements MusicAppTransport {
 /// Music renders the audio, so Wheelhouse's EQ, crossfade and ReplayGain do
 /// not apply and volume is Music's own.
 class MusicAppEngine implements AudioEngine {
-  MusicAppEngine({MusicAppTransport? transport, this.startTimeout = const Duration(seconds: 15)})
+  MusicAppEngine({
+    MusicAppTransport? transport,
+    this.startTimeout = const Duration(seconds: 15),
+    this.haltHold = const Duration(seconds: 30),
+  })
       : _transport = transport ?? MethodChannelMusicAppTransport() {
     _sub = _transport.polls.listen(_onPoll, onError: (Object e) => _log.warning('Music app polling failed: $e'));
   }
@@ -106,11 +110,71 @@ class MusicAppEngine implements AudioEngine {
   DateTime? _startedAt;
 
   /// When Wheelhouse last paused or stopped Music. Music ignores a pause
-  /// that arrives while a song is still loading; the native side repeats it,
-  /// and meanwhile "playing" reports must not flip Wheelhouse back to playing.
+  /// that arrives while a song is still loading and starts playing once it
+  /// has loaded, which for a streamed Apple Music song can take well over
+  /// the native side's few seconds of repeating it. Until Music confirms it
+  /// has stopped (or [haltHold] passes), a "playing" report for the song
+  /// Wheelhouse started is paused again, and does not flip Wheelhouse back
+  /// to playing. After the confirmation, playing again is the user's own
+  /// choice in Music and is left alone.
   DateTime? _haltedAt;
-  static const _haltGrace = Duration(seconds: 8);
-  bool get _recentlyHalted => _haltedAt != null && DateTime.now().difference(_haltedAt!) < _haltGrace;
+  final Duration haltHold;
+  static const _repauseEvery = Duration(seconds: 1);
+
+  /// A pause or stop is being held: Music has not yet confirmed it.
+  bool _holding = false;
+
+  /// Whether a non-playing report may end the hold. Not while Music is still
+  /// loading the song: it reports "paused" then, and starts playing later.
+  bool _holdConfirmable = false;
+
+  /// Persistent ID of the song Wheelhouse last asked Music to play.
+  String? _lastStartedId;
+  DateTime? _lastRepause;
+
+  bool get _recentlyHalted =>
+      _holding && _haltedAt != null && DateTime.now().difference(_haltedAt!) < haltHold;
+
+  void _hold({required bool confirmable}) {
+    _haltedAt = DateTime.now();
+    _holding = true;
+    _holdConfirmable = confirmable;
+    _lastRepause = null;
+  }
+
+  void _release() {
+    _haltedAt = null;
+    _holding = false;
+  }
+
+  /// Keeps a held pause or stop in force.
+  void _enforceHold(MusicAppPoll p) {
+    if (!_recentlyHalted) {
+      _holding = false;
+      return;
+    }
+    final id = _lastStartedId;
+    final ourSong = id == null || p.id == id;
+    if (p.state == 'playing') {
+      if (!ourSong) {
+        // The user picked another song in Music: theirs, not ours to stop.
+        _release();
+        return;
+      }
+      // Music is past loading now: its next non-playing report is real.
+      _holdConfirmable = true;
+      final now = DateTime.now();
+      if (_lastRepause == null || now.difference(_lastRepause!) >= _repauseEvery) {
+        _lastRepause = now;
+        unawaited(_transport.pause().catchError((Object _) {}));
+      }
+      return;
+    }
+    // Music reports paused or stopped. While it was still loading the song
+    // that proves nothing (it starts once loaded); once a song that was
+    // playing stops, Music has really obeyed.
+    if (_holdConfirmable) _holding = false;
+  }
   Duration _pos = Duration.zero;
   Duration? _dur;
   EngineStatus _last = const EngineStatus(playing: false, processing: EngineProcessing.idle, windowIndex: null);
@@ -139,7 +203,8 @@ class MusicAppEngine implements AudioEngine {
     if (id == null) return;
     _pendingStart = null;
     _completed = false;
-    _haltedAt = null;
+    _release();
+    _lastStartedId = id;
     _startedAt = DateTime.now();
     _pos = position;
     _dur = null;
@@ -168,6 +233,7 @@ class MusicAppEngine implements AudioEngine {
           message: 'Allow Wheelhouse to control Music in System Settings > Privacy & Security > Automation'));
       return;
     }
+    _enforceHold(p);
     final id = _currentId;
     if (id == null) return;
     final ours = p.id == id;
@@ -314,7 +380,7 @@ class MusicAppEngine implements AudioEngine {
     if (pending != null || _completed) {
       await _start(pending ?? Duration.zero);
     } else {
-      _haltedAt = null;
+      _release();
       _emit();
       await _transport.resume();
     }
@@ -323,9 +389,11 @@ class MusicAppEngine implements AudioEngine {
   @override
   Future<void> pause() async {
     _playing = false;
+    // Music had confirmed the song was playing: a later "paused" report
+    // means it obeyed. Still loading: it may start later, keep holding.
+    _hold(confirmable: _startedAt == null && _lastStartedId != null);
     // Paused while Music was still loading the song: not a failure to start.
     _startedAt = null;
-    _haltedAt = DateTime.now();
     _emit();
     // Always tell Music: it may be playing even though this engine has not
     // started the current song (left over from before, or still loading).
@@ -335,8 +403,8 @@ class MusicAppEngine implements AudioEngine {
   @override
   Future<void> stop() async {
     _playing = false;
+    _hold(confirmable: _startedAt == null && _lastStartedId != null);
     _startedAt = null;
-    _haltedAt = DateTime.now();
     _window = [];
     _index = 0;
     _emit();
