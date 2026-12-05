@@ -84,7 +84,15 @@ class PlaybackController implements FocusTarget {
     );
     await _bindEngine();
 
-    if (initial.resumePlayback) await _restore();
+    if (initial.resumePlayback) {
+      // Never let a song that will not load (for example a protected
+      // Apple Music download) hold up startup: the UI must appear.
+      try {
+        await _restore().timeout(const Duration(seconds: 4));
+      } catch (e, s) {
+        _log.warning('Could not restore the last session', e, s);
+      }
+    }
     _persistTimer = Timer.periodic(const Duration(seconds: 10), (_) {
       if (state.value.playing) unawaited(persist());
     });
