@@ -306,14 +306,6 @@ class DeviceShellState extends State<DeviceShell> {
       }
       final body = _device(profile, finish, settings, device, fullBleed: phone, mini: mini);
       return Stack(children: [
-        if (phone)
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: finish.body),
-              ),
-            ),
-          ),
         Center(
           child: phone || bare
               ? body
@@ -379,8 +371,14 @@ class DeviceShellState extends State<DeviceShell> {
       focusNode: _focus,
       autofocus: true,
       onKeyEvent: _onKey,
-      child: ColoredBox(
-        color: bare ? const Color(0x00000000) : (phone ? finish.body.last : finish.backdrop),
+      // On a phone the body fills the whole screen, status bar and home
+      // indicator areas included, so there is no seam around the device.
+      child: DecoratedBox(
+        decoration: phone
+            ? BoxDecoration(
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: finish.screenFill),
+              )
+            : BoxDecoration(color: bare ? const Color(0x00000000) : finish.backdrop),
         child: phone ? SafeArea(child: content) : content,
       ),
     );

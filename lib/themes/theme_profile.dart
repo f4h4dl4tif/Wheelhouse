@@ -68,6 +68,14 @@ class BodyFinish {
   /// Glass in dark appearance (labels and tints are light).
   final bool dark;
 
+  /// Colours that fill a phone's whole screen. Glass has nothing behind it
+  /// on a phone, so it becomes one opaque frosted surface edge to edge.
+  List<Color> get screenFill => !glass
+      ? body
+      : dark
+          ? const [Color(0xFF3A3A3C), Color(0xFF2C2C2E), Color(0xFF1C1C1E)]
+          : const [Color(0xFFFFFFFF), Color(0xFFF2F2F7), Color(0xFFE5E5EA)];
+
   /// Vertical gradient stops for the front plate.
   final List<Color> body;
   final Color bezel;

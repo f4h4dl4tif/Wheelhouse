@@ -41,19 +41,23 @@ class DeviceBodyPainter extends CustomPainter {
 
     canvas.save();
     canvas.clipRRect(body);
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: finish.body,
-        ).createShader(rect),
-    );
+    // On a phone the shell paints the body colour across the whole screen;
+    // painting it again here (with its sheen) left a visible seam.
+    if (!fullBleed) {
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: finish.body,
+          ).createShader(rect),
+      );
+    }
 
     if (finish.brushed) _brushed(canvas, size);
 
-    if (finish.gloss > 0) {
+    if (finish.gloss > 0 && !fullBleed) {
       // A soft diagonal sheen across the upper body, like polished acrylic.
       canvas.drawRect(
         rect,
@@ -111,6 +115,12 @@ class DeviceBodyPainter extends CustomPainter {
   void _glass(Canvas canvas, Size size, RRect body) {
     final rect = Offset.zero & size;
     final w = size.width;
+    // On a phone the whole screen is the glass surface (drawn by the shell
+    // edge to edge): no slab, rim or outline, only the display panel.
+    if (fullBleed) {
+      _glassPanel(canvas, w);
+      return;
+    }
     if (!nativeGlass) {
       // No system glass behind the window: a frosted fill keeps the body
       // readable over any desktop.
@@ -172,7 +182,11 @@ class DeviceBodyPainter extends CustomPainter {
         ..color = Color(finish.dark ? 0x33000000 : 0x1F000000),
     );
 
-    // Display panel, inset like a modern device's edge-to-edge glass.
+    _glassPanel(canvas, w);
+  }
+
+  /// Display panel, inset like a modern device's edge-to-edge glass.
+  void _glassPanel(Canvas canvas, double w) {
     final pad = w * geometry.bezelPadding * 0.75;
     final panel = RRect.fromRectAndRadius(screenRect.inflate(pad), Radius.circular(w * 0.06));
     canvas.drawRRect(
