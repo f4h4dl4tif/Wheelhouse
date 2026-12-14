@@ -12,6 +12,7 @@ import 'package:wheelhouse/platform/platform_services.dart';
 import 'package:wheelhouse/playback/playback_controller.dart';
 import 'package:wheelhouse/themes/profiles.dart';
 import 'package:wheelhouse/ui/app.dart';
+import 'package:wheelhouse/ui/device/click_wheel.dart';
 import 'package:wheelhouse/ui/shell/device_shell.dart';
 import 'package:wheelhouse/wheel/wheel_feedback.dart';
 
@@ -216,4 +217,19 @@ void main() {
     expect(services.settings.value.themeVariant, 0);
     await teardown(t);
   });
+
+  for (final glass in [false, true]) {
+    testWidgets('the click wheel answers the mouse (glass: $glass)', (t) async {
+      await boot(t, theme: 'gen7');
+      if (glass) {
+        services.settings.update((s) => s.copyWith(themeVariant: themeById('gen7').glassVariant));
+        await t.pump(const Duration(milliseconds: 400));
+      }
+      final wheel = t.getCenter(find.byType(ClickWheel));
+      await t.tapAt(wheel); // centre button: Select opens Music
+      await t.pump(const Duration(milliseconds: 600));
+      expect(shell(t).navigator.top.title, 'Music');
+      await teardown(t);
+    });
+  }
 }
