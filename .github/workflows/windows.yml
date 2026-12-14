@@ -1,15 +1,18 @@
 name: Windows build
 
 # Builds the Windows app and attaches it to the release.
-# Runs when a release is published, or on demand with a release tag.
+# Runs when a release is published, or on demand: with a release tag it
+# attaches the build to that release; without one it only builds and keeps
+# the zip as a workflow artifact (a check, nothing is published).
 on:
   release:
     types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to attach the build to (for example v1.0.0)
-        required: true
+        description: Release tag to attach the build to (for example v1.0.0); leave empty to only build
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -41,7 +44,7 @@ jobs:
       - name: Package
         shell: pwsh
         run: |
-          $version = $env:TAG.TrimStart('v')
+          $version = if ($env:TAG) { $env:TAG.TrimStart('v') } else { "check-$env:GITHUB_SHA".Substring(0, 13) }
           $out = "Wheelhouse"
           New-Item -ItemType Directory -Force $out | Out-Null
           Copy-Item -Recurse build/windows/x64/runner/Release/* $out
@@ -49,7 +52,15 @@ jobs:
           Compress-Archive -Path $out -DestinationPath "Wheelhouse-$version-Windows.zip" -Force
           "ZIP=Wheelhouse-$version-Windows.zip" >> $env:GITHUB_ENV
 
+      - name: Keep the build (check runs)
+        if: env.TAG == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: Wheelhouse-Windows
+          path: ${{ env.ZIP }}
+
       - name: Attach to the release
+        if: env.TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$env:TAG" "$env:ZIP" --clobber

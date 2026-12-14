@@ -234,18 +234,42 @@ class DeviceShellState extends State<DeviceShell> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<String?>(
-      valueListenable: s.previewTheme,
-      builder: (context, preview, _) {
+    final win = DesktopWindow.instance;
+    return ListenableBuilder(
+      listenable: Listenable.merge([s.previewTheme, s.previewVariant, win.mini, win.fullScreen]),
+      builder: (context, _) {
         final settings = s.settings.value;
-        final profile = themeById(preview ?? settings.themeId);
-        final finish = profile.finish(preview == null ? settings.themeVariant : 0);
-        return ValueListenableBuilder<bool>(
-          valueListenable: DesktopWindow.instance.mini,
-          builder: (context, mini, _) => _buildDevice(context, profile, finish, settings, preview != null, mini),
-        );
+        final preview = s.previewTheme.value;
+        final base = themeById(preview ?? settings.themeId);
+        final variant = s.previewVariant.value ??
+            (preview == null || preview == settings.themeId ? settings.themeVariant : 0);
+        var finish = base.finish(variant);
+        var profile = base;
+        if (finish.glass) {
+          // Liquid Glass follows the system's light or dark appearance.
+          final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+          finish = dark ? liquidGlassDarkFinish : liquidGlassFinish;
+          profile = base.liquidGlass(dark: dark);
+        }
+        return _buildDevice(context, profile, finish, settings, preview != null, win.mini.value, win.fullScreen.value);
       },
     );
+  }
+
+  /// Last glass geometry sent to the native window (avoids repeat calls).
+  String? _glassKey;
+
+  void _syncWindow(DeviceGeometry g, BodyFinish finish, Rect? deviceRect) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final win = DesktopWindow.instance;
+      unawaited(win.fitDevice(g.heightMm, g.aspect));
+      final glass = finish.glass && deviceRect != null;
+      final key = glass ? '$deviceRect ${g.cornerRadius} ${finish.dark}' : 'none';
+      if (key == _glassKey) return;
+      _glassKey = key;
+      unawaited(win.setGlass(glass ? deviceRect : null,
+          radius: glass ? deviceRect.width * g.cornerRadius : 0, dark: finish.dark));
+    });
   }
 
   Widget _buildDevice(
@@ -255,16 +279,20 @@ class DeviceShellState extends State<DeviceShell> {
     AppSettings settings,
     bool previewing,
     bool mini,
+    bool fullScreen,
   ) {
     final media = MediaQuery.of(context);
     final mobile = Platform.isIOS || Platform.isAndroid;
     final phone = mobile && media.size.shortestSide < 600;
+    // On the desktop the window is the device: nothing else is drawn.
+    final bare = DesktopWindow.supported && !fullScreen;
     final g = profile.geometry;
 
     Widget content = LayoutBuilder(builder: (context, box) {
-      final pad = phone || mini ? 0.0 : 24.0;
+      final pad = phone || bare ? 0.0 : 24.0;
+      final banner = previewing && !phone && !bare; // reserves room above the device
       final maxW = box.maxWidth - pad * 2;
-      final maxH = box.maxHeight - pad * 2 - (previewing && !phone ? 34 : 0);
+      final maxH = box.maxHeight - pad * 2 - (banner ? 34 : 0);
       var h = maxH;
       var w = h * g.aspect;
       if (w > maxW) {
@@ -272,7 +300,11 @@ class DeviceShellState extends State<DeviceShell> {
         h = w / g.aspect;
       }
       final device = Size(w, h);
-      final body = _device(profile, finish, settings, device, fullBleed: phone);
+      if (DesktopWindow.supported) {
+        final rect = Rect.fromLTWH((box.maxWidth - w) / 2, (box.maxHeight - h) / 2, w, h);
+        _syncWindow(g, finish, bare ? rect : null);
+      }
+      final body = _device(profile, finish, settings, device, fullBleed: phone, mini: mini);
       return Stack(children: [
         if (phone)
           Positioned.fill(
@@ -283,31 +315,27 @@ class DeviceShellState extends State<DeviceShell> {
             ),
           ),
         Center(
-          child: mini
-              ? GestureDetector(
-                  onPanStart: (_) => unawaited(DesktopWindow.instance.startDrag()),
-                  onDoubleTap: () => unawaited(DesktopWindow.instance.setMini(false)),
-                  child: body,
-                )
+          child: phone || bare
+              ? body
               : DecoratedBox(
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(phone ? 0 : w * g.cornerRadius),
-                    boxShadow: phone
-                        ? null
-                        : const [
-                            BoxShadow(color: Color(0x80000000), blurRadius: 40, offset: Offset(0, 18)),
-                            BoxShadow(color: Color(0x40000000), blurRadius: 8, offset: Offset(0, 3)),
-                          ],
+                    borderRadius: BorderRadius.circular(w * g.cornerRadius),
+                    boxShadow: const [
+                      BoxShadow(color: Color(0x80000000), blurRadius: 40, offset: Offset(0, 18)),
+                      BoxShadow(color: Color(0x40000000), blurRadius: 8, offset: Offset(0, 3)),
+                    ],
                   ),
                   child: body,
                 ),
         ),
         if (previewing)
           Positioned(
-            top: phone ? media.padding.top + 4 : 8,
+            // On the bare desktop device the notice sits on the chin.
+            top: bare ? null : (phone ? media.padding.top + 4 : 8),
+            bottom: bare ? h * 0.012 : null,
             left: 0,
             right: 0,
-            child: Center(child: _PreviewBanner(profile: profile)),
+            child: IgnorePointer(child: Center(child: _PreviewBanner(profile: profile, compact: bare))),
           ),
       ]);
     });
@@ -352,13 +380,14 @@ class DeviceShellState extends State<DeviceShell> {
       autofocus: true,
       onKeyEvent: _onKey,
       child: ColoredBox(
-        color: phone ? finish.body.last : finish.backdrop,
+        color: bare ? const Color(0x00000000) : (phone ? finish.body.last : finish.backdrop),
         child: phone ? SafeArea(child: content) : content,
       ),
     );
   }
 
-  Widget _device(ThemeProfile p, BodyFinish finish, AppSettings settings, Size size, {required bool fullBleed}) {
+  Widget _device(ThemeProfile p, BodyFinish finish, AppSettings settings, Size size,
+      {required bool fullBleed, bool mini = false}) {
     final g = p.geometry;
     final w = size.width;
     final h = size.height;
@@ -383,8 +412,20 @@ class DeviceShellState extends State<DeviceShell> {
       height: h,
       child: Stack(children: [
         Positioned.fill(
-          child: CustomPaint(
-            painter: DeviceBodyPainter(finish: finish, geometry: g, screenRect: screenRect, fullBleed: fullBleed),
+          // The body itself is the handle for moving the window.
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onPanStart: DesktopWindow.supported ? (_) => unawaited(DesktopWindow.instance.startDrag()) : null,
+            onDoubleTap: mini ? () => unawaited(DesktopWindow.instance.setMini(false)) : null,
+            child: CustomPaint(
+              painter: DeviceBodyPainter(
+                finish: finish,
+                geometry: g,
+                screenRect: screenRect,
+                fullBleed: fullBleed,
+                nativeGlass: Platform.isMacOS,
+              ),
+            ),
           ),
         ),
         Positioned.fromRect(
@@ -403,7 +444,7 @@ class DeviceShellState extends State<DeviceShell> {
                 ),
               ),
             ),
-            Positioned.fill(child: DisplayGlass(profile: p)),
+            if (p.family != ScreenFamily.glass) Positioned.fill(child: DisplayGlass(profile: p)),
           ]),
         ),
         if (p.wheel == WheelKind.touchButtonRow && g.buttonRowY != null)
@@ -433,18 +474,21 @@ class DeviceShellState extends State<DeviceShell> {
 }
 
 class _PreviewBanner extends StatelessWidget {
-  const _PreviewBanner({required this.profile});
+  const _PreviewBanner({required this.profile, this.compact = false});
   final ThemeProfile profile;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 9 : 14, vertical: compact ? 3 : 6),
         decoration: BoxDecoration(color: const Color(0xCC111318), borderRadius: BorderRadius.circular(20)),
         child: Text(
-          'Preview: ${profile.name} (${profile.era}) · Select applies · Menu cancels',
-          style: const TextStyle(
+          compact
+              ? 'Preview: ${profile.name} · Select applies'
+              : 'Preview: ${profile.name} (${profile.era}) · Select applies · Menu cancels',
+          style: TextStyle(
             fontFamily: 'WheelHumanist',
-            fontSize: 12.5,
+            fontSize: compact ? 10 : 12.5,
             fontWeight: FontWeight.w600,
             fontVariations: [FontVariation('wght', 600)],
             color: Color(0xFFF2F4F7),

@@ -8,6 +8,7 @@ import '../../playback/playback_state.dart';
 import '../../themes/theme_profile.dart';
 import '../device/device_body.dart';
 import 'color_renderer.dart';
+import 'glass_renderer.dart';
 import 'modern_renderer.dart';
 import 'mono_renderer.dart';
 import 'renderer.dart';
@@ -17,6 +18,7 @@ DisplayRenderer rendererFor(DisplayEnv env) => switch (env.profile.family) {
       ScreenFamily.color => ColorRenderer(env),
       ScreenFamily.classic => ClassicRenderer(env),
       ScreenFamily.modern => ModernRenderer(env),
+      ScreenFamily.glass => GlassRenderer(env),
     };
 
 /// The virtual display at its native resolution. The shell scales it to fit
@@ -53,7 +55,9 @@ class DisplayView extends StatelessWidget {
     return SizedBox(
       width: size.width,
       height: size.height,
-      child: ClipRect(
+      child: ClipRRect(
+        // Liquid Glass displays have continuous rounded corners.
+        borderRadius: BorderRadius.circular(profile.family == ScreenFamily.glass ? 14 : 0),
         child: DecoratedBox(
           decoration: r.background(),
           child: Stack(children: [

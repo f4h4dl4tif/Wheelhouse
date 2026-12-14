@@ -86,6 +86,9 @@ class AppServices {
   /// Theme being previewed in Settings › Theme (null = none).
   final ValueNotifier<String?> previewTheme = ValueNotifier(null);
 
+  /// Colour being previewed in a colour list (null = none).
+  final ValueNotifier<int?> previewVariant = ValueNotifier(null);
+
   /// Short on-screen notices ("Added to Up Next").
   final ValueNotifier<String?> toast = ValueNotifier(null);
   Timer? _toastTimer;

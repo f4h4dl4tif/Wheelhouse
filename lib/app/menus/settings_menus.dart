@@ -65,10 +65,7 @@ class SettingsMenus {
         final theme = themeById(_v.themeId);
         return [
           _nav('Theme', themePicker, value: theme.name),
-          if (theme.finishes.length > 1)
-            _action('Finish', () async {
-              _set((s) => s.copyWith(themeVariant: (s.themeVariant + 1) % theme.finishes.length));
-            }, value: theme.finish(_v.themeVariant).name),
+          _nav('Colour', () => colourPicker(theme.id), value: theme.finish(_v.themeVariant).name),
           _nav('Display', display),
           _nav('Click Wheel', clickWheel),
           _nav('Playback', playback),
@@ -98,10 +95,53 @@ class SettingsMenus {
         for (final t in themeProfiles)
           MenuRow(t.name, detail: t.era, trailing: t.id == _v.themeId ? RowTrailing.check : RowTrailing.none),
       ]),
-      onPreview: (id) => b.s.previewTheme.value = id,
-      onApply: (id) {
+      onPreview: (id) {
+        b.s.previewVariant.value = null;
+        b.s.previewTheme.value = id;
+      },
+      // Choosing a model opens its colours; the pick applies both.
+      onApply: (id) => b.push(colourPicker(id, fromThemes: true)),
+    );
+  }
+
+  /// The colours of one model: its real colourways, then Liquid Glass.
+  WheelScreen colourPicker(String themeId, {bool fromThemes = false}) {
+    final theme = themeById(themeId);
+    final current = themeId == _v.themeId ? _v.themeVariant.clamp(0, theme.colours.length - 1) : 0;
+    return ColourPickerScreen(
+      title: fromThemes ? theme.name : 'Colour',
+      currentIndex: current,
+      source: StaticListSource([
+        for (var i = 0; i < theme.colours.length; i++)
+          MenuRow(
+            theme.colours[i].name,
+            trailing: themeId == _v.themeId && i == _v.themeVariant ? RowTrailing.check : RowTrailing.none,
+          ),
+      ]),
+      onPreview: (variant) {
+        if (variant == null) {
+          // Back to the model list (keeps previewing the model) or Settings.
+          b.s.previewVariant.value = null;
+          if (!fromThemes) b.s.previewTheme.value = null;
+          return;
+        }
+        if (fromThemes || themeId != _v.themeId) b.s.previewTheme.value = themeId;
+        b.s.previewVariant.value = variant;
+      },
+      onApply: (variant) {
         b.s.previewTheme.value = null;
-        _set((s) => s.copyWith(themeId: id, themeVariant: 0));
+        b.s.previewVariant.value = null;
+        final sameModel = themeId == _v.themeId;
+        _set((s) => s.copyWith(themeId: themeId, themeVariant: variant));
+        // A new model rebuilds the menus from the top; a new colour on the
+        // same model returns to Settings.
+        if (sameModel) {
+          b.navigator().pop();
+          if (fromThemes) b.navigator().pop();
+          // Popping re-enters the model list, which previews again.
+          b.s.previewTheme.value = null;
+          b.s.previewVariant.value = null;
+        }
       },
     );
   }

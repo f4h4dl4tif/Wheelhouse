@@ -13,9 +13,14 @@ class DeviceBodyPainter extends CustomPainter {
     required this.geometry,
     required this.screenRect,
     required this.fullBleed,
+    this.nativeGlass = false,
   });
 
   final BodyFinish finish;
+
+  /// The window supplies real Liquid Glass beneath the body (macOS 26+), so
+  /// only the edge light and specular highlights are painted here.
+  final bool nativeGlass;
   final DeviceGeometry geometry;
 
   /// Screen rectangle in body coordinates.
@@ -29,6 +34,10 @@ class DeviceBodyPainter extends CustomPainter {
     final rect = Offset.zero & size;
     final radius = fullBleed ? 0.0 : size.width * geometry.cornerRadius;
     final body = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    if (finish.glass) {
+      _glass(canvas, size, body);
+      return;
+    }
 
     canvas.save();
     canvas.clipRRect(body);
@@ -96,6 +105,96 @@ class DeviceBodyPainter extends CustomPainter {
     );
   }
 
+  /// Liquid Glass slab: a thin bright rim that catches light at the top
+  /// left, a soft inner glow, and the display set into it as a dark panel
+  /// with continuous corners.
+  void _glass(Canvas canvas, Size size, RRect body) {
+    final rect = Offset.zero & size;
+    final w = size.width;
+    if (!nativeGlass) {
+      // No system glass behind the window: a frosted fill keeps the body
+      // readable over any desktop.
+      canvas.drawRRect(
+        body,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: finish.dark
+                ? const [Color(0xB32C2C2E), Color(0xA61C1C1E)]
+                : const [Color(0xC7FAFAFC), Color(0xB8EDEDF2)],
+          ).createShader(rect),
+      );
+    }
+    // Very light tint so the slab reads as one object.
+    canvas.drawRRect(
+      body,
+      Paint()
+        ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: finish.body)
+            .createShader(rect),
+    );
+    // Specular sheen across the top-left.
+    canvas.save();
+    canvas.clipRRect(body);
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: const Alignment(0.1, -0.2),
+          colors: [Color(finish.dark ? 0x1FFFFFFF : 0x40FFFFFF), const Color(0x00FFFFFF)],
+        ).createShader(rect),
+    );
+    canvas.restore();
+    // Edge light: bright where light hits (top, left), fading round the rest.
+    canvas.drawRRect(
+      body.deflate(w * 0.003),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w * 0.006
+        ..shader = SweepGradient(
+          center: Alignment.center,
+          colors: [
+            Color(finish.dark ? 0x26FFFFFF : 0x40FFFFFF), // right
+            Color(finish.dark ? 0x0DFFFFFF : 0x1AFFFFFF), // bottom
+            Color(finish.dark ? 0x40FFFFFF : 0x8CFFFFFF), // left
+            Color(finish.dark ? 0x73FFFFFF : 0xE6FFFFFF), // top
+            Color(finish.dark ? 0x26FFFFFF : 0x40FFFFFF),
+          ],
+          stops: const [0, 0.25, 0.5, 0.75, 1],
+        ).createShader(rect),
+    );
+    canvas.drawRRect(
+      body,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w * 0.0025
+        ..color = Color(finish.dark ? 0x33000000 : 0x1F000000),
+    );
+
+    // Display panel, inset like a modern device's edge-to-edge glass.
+    final pad = w * geometry.bezelPadding * 0.75;
+    final panel = RRect.fromRectAndRadius(screenRect.inflate(pad), Radius.circular(w * 0.06));
+    canvas.drawRRect(
+      panel.shift(Offset(0, w * 0.006)),
+      Paint()
+        ..color = const Color(0x40000000)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.02),
+    );
+    canvas.drawRRect(panel, Paint()..color = const Color(0xFF000000));
+    canvas.drawRRect(
+      panel,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w * 0.004
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x66FFFFFF), Color(0x14FFFFFF)],
+        ).createShader(panel.outerRect),
+    );
+  }
+
   /// Deterministic fine horizontal grain for anodised aluminium.
   void _brushed(Canvas canvas, Size size) {
     final rng = math.Random(7);
@@ -110,7 +209,11 @@ class DeviceBodyPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(DeviceBodyPainter old) =>
-      old.finish != finish || old.screenRect != screenRect || old.fullBleed != fullBleed || old.geometry != geometry;
+      old.finish != finish ||
+      old.screenRect != screenRect ||
+      old.fullBleed != fullBleed ||
+      old.geometry != geometry ||
+      old.nativeGlass != nativeGlass;
 }
 
 /// Subtle glass reflection and LCD pixel grid drawn over the display.

@@ -61,6 +61,7 @@ const gen1 = ThemeProfile(
     wheelRadius: 0.265,
     centerRadius: 0.1,
     cornerRadius: 0.11,
+    heightMm: 102,
   ),
   fontFamily: 'WheelPixel',
   fontSize: 11,
@@ -121,6 +122,7 @@ const gen2 = ThemeProfile(
     wheelRadius: 0.265,
     centerRadius: 0.1,
     cornerRadius: 0.11,
+    heightMm: 102,
   ),
   fontFamily: 'WheelPixel',
   fontSize: 11,
@@ -183,6 +185,7 @@ const gen3 = ThemeProfile(
     centerRadius: 0.095,
     cornerRadius: 0.1,
     buttonRowY: 0.505,
+    heightMm: 104.1,
   ),
   fontFamily: 'WheelPixel',
   fontSize: 11,
@@ -238,6 +241,7 @@ const gen4 = ThemeProfile(
       gloss: 0.6,
       backdrop: Color(0xFF1E2227),
     ),
+    _u2Edition,
   ],
   geometry: DeviceGeometry(
     aspect: 0.6,
@@ -246,6 +250,7 @@ const gen4 = ThemeProfile(
     wheelRadius: 0.315,
     centerRadius: 0.115,
     cornerRadius: 0.1,
+    heightMm: 104.1,
   ),
   fontFamily: 'WheelPixel',
   fontSize: 11,
@@ -263,6 +268,20 @@ const gen4 = ThemeProfile(
 );
 
 // -------------------------------------------------------------- colour era
+
+/// Special edition: black front with a red click wheel and black centre.
+const _u2Edition = BodyFinish(
+  name: 'U2 Special Edition',
+  body: [Color(0xFF26272A), Color(0xFF17181A), Color(0xFF0C0C0D)],
+  bezel: Color(0xFF050506),
+  wheel: Color(0xFFC8102E),
+  wheelEdge: Color(0xFF8E0B20),
+  wheelLabel: Color(0xFF1A0A0D),
+  center: Color(0xFF1C1D1F),
+  centerEdge: Color(0xFF3A3B3F),
+  gloss: 0.75,
+  backdrop: Color(0xFF2A2E35),
+);
 
 const gen5 = ThemeProfile(
   id: 'gen5',
@@ -313,6 +332,7 @@ const gen5 = ThemeProfile(
       gloss: 0.75,
       backdrop: Color(0xFF2A2E35),
     ),
+    _u2Edition,
   ],
   geometry: DeviceGeometry(
     aspect: 0.597,

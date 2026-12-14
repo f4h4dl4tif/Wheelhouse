@@ -280,6 +280,11 @@ class _WheelPainter extends CustomPainter {
     final cr = r * centerRatio;
     final darkFinish = finish.wheel.computeLuminance() < 0.3;
 
+    if (finish.glass) {
+      _glassWheel(canvas, c, r, cr, size);
+      return;
+    }
+
     if (kind == WheelKind.touch || kind == WheelKind.mechanical) _outerButtons(canvas, c, r, size);
 
     // Recessed well around the wheel.
@@ -360,6 +365,124 @@ class _WheelPainter extends CustomPainter {
     );
   }
 
+  /// Liquid Glass controls: a clear glass ring and a glass button lens,
+  /// lit along the top edge; pressing makes the glass glow.
+  void _glassWheel(Canvas canvas, Offset c, double r, double cr, Size size) {
+    if (kind == WheelKind.touch || kind == WheelKind.mechanical) {
+      final dist = size.width / 2 - r * 0.2;
+      final br = r * 0.17;
+      final positions = {
+        WheelZone.menu: c + Offset(0, -dist),
+        WheelZone.next: c + Offset(dist, 0),
+        WheelZone.playPause: c + Offset(0, dist),
+        WheelZone.previous: c + Offset(-dist, 0),
+      };
+      positions.forEach((zone, p) {
+        _glassDisc(canvas, p, br, finish.center, pressed == zone);
+        final g = br * 0.7;
+        final color = finish.wheelLabel;
+        switch (zone) {
+          case WheelZone.menu:
+            _text(canvas, 'MENU', p, br * 0.46, color, weight: FontWeight.w600);
+          case WheelZone.next:
+            _glyph(canvas, Glyph.next, p, g, color);
+          case WheelZone.previous:
+            _glyph(canvas, Glyph.previous, p, g, color);
+          default:
+            _glyph(canvas, Glyph.play, p + Offset(-g * 0.42, 0), g * 0.7, color);
+            _glyph(canvas, Glyph.pause, p + Offset(g * 0.42, 0), g * 0.7, color);
+        }
+      });
+    }
+
+    _glassDisc(canvas, c, r, finish.wheel, false);
+    if (kind == WheelKind.mechanical) _knurl(canvas, c, r, cr);
+    if (kind == WheelKind.click && pressed != WheelZone.none && pressed != WheelZone.center) {
+      final start = switch (pressed) {
+        WheelZone.menu => -3 * math.pi / 4,
+        WheelZone.next => -math.pi / 4,
+        WheelZone.playPause => math.pi / 4,
+        _ => 3 * math.pi / 4,
+      };
+      canvas.save();
+      canvas.clipPath(Path()
+        ..addOval(Rect.fromCircle(center: c, radius: r))
+        ..addOval(Rect.fromCircle(center: c, radius: cr * 1.08))
+        ..fillType = PathFillType.evenOdd);
+      canvas.drawArc(
+        Rect.fromCircle(center: c, radius: r),
+        start,
+        math.pi / 2,
+        true,
+        Paint()
+          ..color = Color(finish.dark ? 0x33FFFFFF : 0x4DFFFFFF)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.08),
+      );
+      canvas.restore();
+    }
+    if (kind == WheelKind.click) {
+      final color = finish.wheelLabel;
+      final at = r * 0.79;
+      final g = r * 0.11;
+      _text(canvas, 'MENU', c + Offset(0, -at), r * 0.1, color, weight: FontWeight.w600);
+      _glyph(canvas, Glyph.previous, c + Offset(-at, 0), g, color);
+      _glyph(canvas, Glyph.next, c + Offset(at, 0), g, color);
+      _glyph(canvas, Glyph.play, c + Offset(-g * 0.55, at), g * 0.8, color);
+      _glyph(canvas, Glyph.pause, c + Offset(g * 0.5, at), g * 0.8, color);
+    }
+    _glassDisc(canvas, c, cr, finish.center, pressed == WheelZone.center, lens: true);
+  }
+
+  /// One piece of glass: translucent fill, a lensing highlight, and a rim
+  /// that is brightest where light falls (top) and faint at the bottom.
+  void _glassDisc(Canvas canvas, Offset c, double r, Color fill, bool down, {bool lens = false}) {
+    final rect = Rect.fromCircle(center: c, radius: r);
+    // Soft contact shadow so the glass floats just above the body.
+    canvas.drawCircle(
+      c + Offset(0, r * 0.04),
+      r,
+      Paint()
+        ..color = Color(finish.dark ? 0x40000000 : 0x1F000000)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.06),
+    );
+    canvas.drawCircle(c, r, Paint()..color = down ? Color.lerp(fill, const Color(0xFFFFFFFF), 0.25)! : fill);
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(0, -0.85),
+          radius: lens ? 0.9 : 0.75,
+          colors: [Color(finish.dark ? 0x2EFFFFFF : 0x59FFFFFF), const Color(0x00FFFFFF)],
+        ).createShader(rect),
+    );
+    canvas.drawCircle(
+      c,
+      r - r * 0.012,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1, r * 0.022)
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(finish.dark ? 0x80FFFFFF : 0xF2FFFFFF),
+            Color(finish.dark ? 0x14FFFFFF : 0x33FFFFFF),
+            Color(finish.dark ? 0x33FFFFFF : 0x80FFFFFF),
+          ],
+          stops: const [0, 0.6, 1],
+        ).createShader(rect),
+    );
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(0.6, r * 0.008)
+        ..color = Color(finish.dark ? 0x40000000 : 0x14000000),
+    );
+  }
+
   /// Fine ridges on the rotating mechanical wheel; they turn with the
   /// finger so the motion reads as physical.
   void _knurl(Canvas canvas, Offset c, double r, double cr) {
@@ -433,15 +556,16 @@ class _WheelPainter extends CustomPainter {
     });
   }
 
-  static void _text(Canvas canvas, String text, Offset center, double size, Color color) {
+  static void _text(Canvas canvas, String text, Offset center, double size, Color color, {FontWeight? weight}) {
     final tp = TextPainter(
       text: TextSpan(
         text: text,
         style: TextStyle(
-          fontFamily: 'WheelHumanist',
+          // Liquid Glass labels use the system typeface.
+          fontFamily: weight == null ? 'WheelHumanist' : 'CupertinoSystemText',
           fontSize: size,
-          fontWeight: FontWeight.w700,
-          fontVariations: const [FontVariation('wght', 700)],
+          fontWeight: weight ?? FontWeight.w700,
+          fontVariations: [FontVariation('wght', (weight ?? FontWeight.w700).value.toDouble())],
           letterSpacing: size * 0.08,
           color: color,
         ),

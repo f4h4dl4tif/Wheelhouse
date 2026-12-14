@@ -15,6 +15,10 @@ enum ScreenFamily {
 
   /// Original Wheelhouse design: dark high-contrast display.
   modern,
+
+  /// Liquid Glass: translucent materials, system typeface, floating glass
+  /// controls over content. Available for every model.
+  glass,
 }
 
 /// Physical control style. Each behaves differently, not just looks so.
@@ -52,9 +56,17 @@ class BodyFinish {
     this.gloss = 0.0,
     this.backdrop = const Color(0xFF1B1D22),
     this.buttonGlow = const Color(0xFFFF5A36),
+    this.glass = false,
+    this.dark = false,
   });
 
   final String name;
+
+  /// Liquid Glass body: translucent, refracting what is behind the window.
+  final bool glass;
+
+  /// Glass in dark appearance (labels and tints are light).
+  final bool dark;
 
   /// Vertical gradient stops for the front plate.
   final List<Color> body;
@@ -131,7 +143,12 @@ class DeviceGeometry {
     required this.cornerRadius,
     this.buttonRowY,
     this.bezelPadding = 0.035,
+    this.heightMm = 103.5,
   });
+
+  /// Height of the real player in millimetres; the desktop window shows the
+  /// device at this physical size.
+  final double heightMm;
 
   /// Body width / height.
   final double aspect;
@@ -213,7 +230,50 @@ class ThemeProfile {
   final Curve curve;
   final NowPlayingStyle nowPlayingStyle;
 
-  BodyFinish finish(int variant) => finishes[variant.clamp(0, finishes.length - 1)];
+  /// The model's real colourways followed by Liquid Glass.
+  List<BodyFinish> get colours => [...finishes, liquidGlassFinish];
+
+  /// Index of the Liquid Glass colour.
+  int get glassVariant => finishes.length;
+
+  BodyFinish finish(int variant) => colours[variant.clamp(0, colours.length - 1)];
+
+  bool isGlass(int variant) => finish(variant).glass;
+
+  /// This model rendered in Liquid Glass: same body shape, wheel and menus,
+  /// with a Liquid Glass display that follows the system appearance.
+  ThemeProfile liquidGlass({required bool dark}) {
+    final w = 320.0;
+    final h = (w * screenSize.height / screenSize.width).roundToDouble();
+    return ThemeProfile(
+      id: id,
+      name: name,
+      era: era,
+      blurb: blurb,
+      family: ScreenFamily.glass,
+      wheel: wheel,
+      screenSize: Size(w, h),
+      palette: dark ? glassDarkPalette : glassLightPalette,
+      finishes: finishes,
+      geometry: geometry,
+      fontFamily: 'CupertinoSystemText',
+      fontSize: 15,
+      titleFontSize: 15,
+      fontWeight: FontWeight.w400,
+      rowHeight: 30,
+      titleBarHeight: 34,
+      rootItems: rootItems,
+      musicItems: musicItems,
+      rootTitle: rootTitle,
+      musicTitle: musicTitle,
+      nowPlayingRating: nowPlayingRating,
+      showScrollbar: true,
+      twoLineSongs: true,
+      hasStopwatch: hasStopwatch,
+      transition: const Duration(milliseconds: 350),
+      curve: const Cubic(0.32, 0.72, 0, 1),
+    );
+  }
 
   /// Number of list rows that fit on the display.
   int visibleRows({bool largeText = false}) {
@@ -232,3 +292,70 @@ enum NowPlayingStyle {
   /// Large flat artwork with a counter above the text.
   flat,
 }
+
+/// The Liquid Glass colour shared by every model. The shell swaps in the
+/// light or dark version to follow the system appearance.
+const liquidGlassFinish = BodyFinish(
+  name: 'Liquid Glass',
+  body: [Color(0x14FFFFFF), Color(0x0AFFFFFF)],
+  bezel: Color(0xFF000000),
+  wheel: Color(0x26FFFFFF),
+  wheelEdge: Color(0x59FFFFFF),
+  wheelLabel: Color(0xD9000000),
+  center: Color(0x33FFFFFF),
+  centerEdge: Color(0x66FFFFFF),
+  backdrop: Color(0xFF1C1C1E),
+  buttonGlow: Color(0xFF0A84FF),
+  glass: true,
+);
+
+const liquidGlassDarkFinish = BodyFinish(
+  name: 'Liquid Glass',
+  body: [Color(0x1FFFFFFF), Color(0x0DFFFFFF)],
+  bezel: Color(0xFF000000),
+  wheel: Color(0x1FFFFFFF),
+  wheelEdge: Color(0x40FFFFFF),
+  wheelLabel: Color(0xF2FFFFFF),
+  center: Color(0x29FFFFFF),
+  centerEdge: Color(0x4DFFFFFF),
+  backdrop: Color(0xFF000000),
+  buttonGlow: Color(0xFF0A84FF),
+  glass: true,
+  dark: true,
+);
+
+/// System colours of the Liquid Glass display (light appearance).
+const glassLightPalette = DisplayPalette(
+  background: Color(0xFFF2F2F7),
+  backgroundBottom: Color(0xFFE5E5EA),
+  ink: Color(0xFF000000),
+  inkSoft: Color(0x993C3C43),
+  highlightTop: Color(0xB3FFFFFF),
+  highlightBottom: Color(0x80FFFFFF),
+  highlightInk: Color(0xFF000000),
+  titleTop: Color(0x00FFFFFF),
+  titleBottom: Color(0x00FFFFFF),
+  titleInk: Color(0xFF000000),
+  divider: Color(0x4A3C3C43),
+  progressFill: Color(0xFF000000),
+  progressTrack: Color(0x293C3C43),
+  accent: Color(0xFFFA2D48),
+);
+
+/// System colours of the Liquid Glass display (dark appearance).
+const glassDarkPalette = DisplayPalette(
+  background: Color(0xFF000000),
+  backgroundBottom: Color(0xFF1C1C1E),
+  ink: Color(0xFFFFFFFF),
+  inkSoft: Color(0x99EBEBF5),
+  highlightTop: Color(0x40FFFFFF),
+  highlightBottom: Color(0x26FFFFFF),
+  highlightInk: Color(0xFFFFFFFF),
+  titleTop: Color(0x00000000),
+  titleBottom: Color(0x00000000),
+  titleInk: Color(0xFFFFFFFF),
+  divider: Color(0x5C545458),
+  progressFill: Color(0xFFFFFFFF),
+  progressTrack: Color(0x3DEBEBF5),
+  accent: Color(0xFFFF375F),
+);

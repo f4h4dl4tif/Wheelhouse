@@ -10,6 +10,7 @@ import 'package:wheelhouse/navigation/screens.dart';
 import 'package:wheelhouse/navigation/wheel_input.dart';
 import 'package:wheelhouse/platform/platform_services.dart';
 import 'package:wheelhouse/playback/playback_controller.dart';
+import 'package:wheelhouse/themes/profiles.dart';
 import 'package:wheelhouse/ui/app.dart';
 import 'package:wheelhouse/ui/shell/device_shell.dart';
 import 'package:wheelhouse/wheel/wheel_feedback.dart';
@@ -163,6 +164,56 @@ void main() {
     await send(t, const MenuInput());
     expect(services.previewTheme.value, isNull);
     expect(services.settings.value.themeId, 'gen5');
+    await teardown(t);
+  });
+
+  testWidgets('every model has its colours and a Liquid Glass version', (t) async {
+    await boot(t);
+    await t.runAsync(() => services.playback.playIds([1, 2]));
+    for (final theme in themeProfiles) {
+      expect(theme.colours.last.name, 'Liquid Glass', reason: theme.id);
+      services.settings.update((s) => s.copyWith(themeId: theme.id, themeVariant: theme.glassVariant));
+      await t.pump(const Duration(milliseconds: 400));
+      expect(t.takeException(), isNull, reason: 'glass root of ${theme.id}');
+      shell(t).menus.showNowPlaying();
+      await t.pump(const Duration(milliseconds: 500));
+      expect(find.text('Song 00000'), findsWidgets, reason: 'glass now playing of ${theme.id}');
+      expect(t.takeException(), isNull, reason: 'glass now playing of ${theme.id}');
+    }
+    await teardown(t);
+  });
+
+  testWidgets('choosing a model opens its colours; the colour applies both', (t) async {
+    await boot(t);
+    shell(t).navigator.push(shell(t).menus.settings.themePicker());
+    await t.pump(const Duration(milliseconds: 400));
+    await send(t, const ScrollInput(1)); // gen5 -> gen6 (Classic)
+    await send(t, const SelectInput());
+    expect(shell(t).navigator.top.title, 'Classic');
+    expect(find.text('Silver'), findsOneWidget);
+    expect(find.text('Liquid Glass'), findsOneWidget);
+    await send(t, const ScrollInput(2)); // Silver -> Black -> Liquid Glass
+    expect(services.previewTheme.value, 'gen6');
+    expect(services.previewVariant.value, 2);
+    expect(services.settings.value.themeId, 'gen5', reason: 'nothing applied yet');
+    await send(t, const SelectInput());
+    expect(services.settings.value.themeId, 'gen6');
+    expect(services.settings.value.themeVariant, 2);
+    expect(services.previewTheme.value, isNull);
+    expect(services.previewVariant.value, isNull);
+    await teardown(t);
+  });
+
+  testWidgets('Menu in a colour list goes back without applying', (t) async {
+    await boot(t);
+    shell(t).navigator.push(shell(t).menus.settings.colourPicker('gen5'));
+    await t.pump(const Duration(milliseconds: 400));
+    await send(t, const ScrollInput(1));
+    expect(services.previewVariant.value, 1);
+    await send(t, const MenuInput());
+    expect(services.previewVariant.value, isNull);
+    expect(services.previewTheme.value, isNull);
+    expect(services.settings.value.themeVariant, 0);
     await teardown(t);
   });
 }

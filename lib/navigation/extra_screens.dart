@@ -56,6 +56,50 @@ class StopwatchScreen extends WheelScreen {
   }
 }
 
+/// Lists a model's colours (its real colourways, then Liquid Glass);
+/// highlighting one previews it live. Select applies, Menu goes back.
+class ColourPickerScreen extends ListScreen {
+  ColourPickerScreen({
+    required super.source,
+    required super.title,
+    required this.onPreview,
+    required this.onApply,
+    required int currentIndex,
+  }) : super(initialIndex: currentIndex);
+
+  final void Function(int? variant) onPreview;
+  final void Function(int variant) onApply;
+
+  @override
+  void onEnter() => onPreview(selected);
+
+  @override
+  bool handle(WheelInput input) {
+    switch (input) {
+      case ScrollInput() || CharacterInput():
+        final handled = super.handle(input);
+        onPreview(selected);
+        return handled;
+      case SelectInput():
+        onApply(selected);
+        return true;
+      case TapRowInput(:final index):
+        if (index == selected) {
+          onApply(selected);
+        } else {
+          select(index);
+          onPreview(selected);
+        }
+        return true;
+      case MenuInput():
+        onPreview(null);
+        return false; // let the navigator pop
+      default:
+        return super.handle(input);
+    }
+  }
+}
+
 /// Lists themes; highlighting one previews it live on the whole device.
 /// Select applies, Menu cancels the preview.
 class ThemePickerScreen extends ListScreen {
